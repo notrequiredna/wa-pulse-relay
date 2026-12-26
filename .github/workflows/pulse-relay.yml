@@ -1,0 +1,67 @@
+name: WA Pulse Relay (5h Auto-Restart)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */5 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "payload/runtime.enc"
+      - "boot.mjs"
+      - "scripts/**"
+      - "package.json"
+      - ".github/workflows/pulse-relay.yml"
+
+concurrency:
+  group: wa-pulse-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  pulse-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 315
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install --omit=dev
+
+      - name: Install cloudflared
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
+          chmod +x /usr/local/bin/cloudflared
+
+      - name: Run Encrypted WA Pulse Relay (5h cycle)
+        env:
+          PORT: "8090"
+          RESTART_INTERVAL_SECONDS: "17400"
+          PULSE_OWNER: "notrequiredna"
+          PULSE_REPO: "wa-pulse-relay"
+          WA_PAYLOAD_KEY: ${{ secrets.WA_PAYLOAD_KEY }}
+          WA_SESSION_KEY: ${{ secrets.WA_SESSION_KEY }}
+          WA_RELAY_SECRET: ${{ secrets.WA_RELAY_SECRET }}
+          WA_GH_PAT: ${{ secrets.WA_GH_PAT }}
+          VERCEL_APP_URL: ${{ secrets.VERCEL_APP_URL }}
+        run: |
+          chmod +x scripts/start_relay.sh
+          bash scripts/start_relay.sh
+
+      - name: Trigger next 5-hour cycle
+        if: always()
+        env:
+          WA_GH_PAT: ${{ secrets.WA_GH_PAT }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python3 scripts/retrigger.py

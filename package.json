@@ -1,0 +1,19 @@
+{
+  "name": "wa-pulse-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Encrypted Always-Online Multi-Account WhatsApp Relay (5h Auto-Restart)",
+  "scripts": {
+    "start": "node boot.mjs"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^7.3.1",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

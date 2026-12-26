@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+.secrets.local
+tunnel.log
+server.log
+*.tmp
+.runtime/
+data/
+__pycache__/
+*.pyc
