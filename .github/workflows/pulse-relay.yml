@@ -59,7 +59,7 @@ jobs:
           bash scripts/start_relay.sh
 
       - name: Trigger next 5-hour cycle
-        if: always()
+        if: success()
         env:
           WA_GH_PAT: ${{ secrets.WA_GH_PAT }}
           GITHUB_TOKEN: ${{ github.token }}
