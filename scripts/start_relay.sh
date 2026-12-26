@@ -15,24 +15,32 @@ echo "============================================================"
 SERVER_PID=""
 TUNNEL_PID=""
 
+if [ -z "${WA_PAYLOAD_KEY:-}" ]; then
+    echo "ERROR: WA_PAYLOAD_KEY secret is missing in Settings -> Secrets and variables -> Actions."
+    exit 1
+fi
+
 commit_state() {
-    if [ -z "${WA_GH_PAT:-}" ]; then
+    local tok="${WA_GH_PAT:-${GITHUB_TOKEN:-}}"
+    if [ -z "$tok" ]; then
+        echo "[warn] No WA_GH_PAT or GITHUB_TOKEN available to publish endpoint.txt"
         return 0
     fi
     git config user.name "github-actions[bot]"
     git config user.email "github-actions[bot]@users.noreply.github.com"
-    git remote set-url origin "https://x-access-token:${WA_GH_PAT}@github.com/${PULSE_OWNER}/${PULSE_REPO}.git"
+    git remote set-url origin "https://x-access-token:${tok}@github.com/${PULSE_OWNER}/${PULSE_REPO}.git"
     git fetch origin main --quiet || true
     git add -f endpoint.txt 2>/dev/null || true
     [ -f "payload/sessions.enc" ] && git add -f payload/sessions.enc || true
     if ! git diff --cached --quiet; then
         git commit -m "chore: sync encrypted state [skip ci]" || true
         git pull --rebase -X ours origin main >/dev/null 2>&1 || true
-        git push origin main || true
+        git push origin main || echo "[warn] git push failed — check contents:write permission"
     fi
 }
 
 cleanup() {
+    local rc=$?
     echo "[cycle] Graceful shutdown — flushing encrypted sessions..."
     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
         kill -TERM "$SERVER_PID" 2>/dev/null || true
@@ -43,7 +51,7 @@ cleanup() {
     fi
     [ -n "$TUNNEL_PID" ] && kill -TERM "$TUNNEL_PID" 2>/dev/null || true
     commit_state
-    exit 0
+    exit "$rc"
 }
 trap cleanup SIGINT SIGTERM EXIT
 
@@ -51,6 +59,10 @@ start_node() {
     node boot.mjs &
     SERVER_PID=$!
     for _ in $(seq 1 45); do
+        if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+            echo "ERROR: boot.mjs exited immediately — verify WA_PAYLOAD_KEY matches payload/runtime.enc."
+            exit 1
+        fi
         if curl -sf "http://127.0.0.1:$PORT/health" | grep -q '"ok":true'; then
             echo "[cycle] Encrypted relay healthy (PID $SERVER_PID)"
             return 0
